@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Routine League</title>
+<meta name="claude:search" content="A daily, weekly and monthly checklist app that turns habits into points. It has a focus timer, a social media time penalty, progress charts and weekly, monthly and six-month season leaderboards. A habit tracker for diet, gym and study.">
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#16204a;--mute:#5a648c;--acc:#f2a900;--good:#0b7a5e;--bad:#b8304f;--line:#d9deee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1535;--card:#1b2352;--ink:#eef1ff;--mute:#a7b0d8;--good:#4fd1ab;--bad:#ff8099;--line:#303a70}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1535;--card:#1b2352;--ink:#eef1ff;--mute:#a7b0d8;--good:#4fd1ab;--bad:#ff8099;--line:#303a70}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 90px}
+h1{font-size:1.5rem;margin:0 0 12px}h2{font-size:1.05rem;margin:20px 0 8px}
+small{color:var(--mute);display:block}
+button,input,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px}
+.row{display:flex;gap:10px;align-items:center;width:100%;margin-bottom:8px;text-align:left}
+.box{background:var(--card);border-radius:14px;padding:12px}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;flex:none}
+.on .tick{background:var(--good);border-color:var(--good);color:var(--card)}
+.seg{display:flex;gap:6px;margin:14px 0 10px}.seg button{flex:1}
+[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#16204a;font-weight:700}
+.ring{width:170px;height:170px;border-radius:50%;margin:auto;display:grid;place-items:center;background:conic-gradient(var(--acc) var(--p),var(--line) 0)}
+.ring div{width:140px;height:140px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center}
+.ring b{font:800 3rem/1 ui-rounded,system-ui}
+.bars{display:flex;gap:4px;align-items:flex-end;height:140px}.bars i{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px}.bars i.neg{background:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;background:var(--card);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;padding:4px}
+</style></head><body><main id="v"></main><nav id="n"></nav>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const key=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const I=(t,c,p,per='daily')=>({id:per[0]+t,t,c,p,per});
+let S={name:'',fs:0,log:{},items:[I('Oats with tofu','Diet',5),I('Lunch with curd','Diet',5),I('6 PM chana or banana','Diet',3),I('Protein scoop and peanut butter','Diet',5),I('Gym at 8 PM','Gym',15),I('Dinner by 10 PM','Diet',5),I('Glass of milk','Diet',3),I('Study for 2 hours','Study',15),I('Train 5 days this week','Gym',30,'weekly'),I('Log body weight','Other',10,'weekly'),I('Finish one big study goal','Study',50,'monthly')]};
+try{S=JSON.parse(localStorage.getItem('rl'))||S}catch(e){}
+let tab='today',per='daily',rank='weekly',rows=[],db,uid,ready=false,canSync=false,msg='',del='',T,chain=Promise.resolve();
+
+function start(p){const d=new Date();d.setHours(12);if(p=='weekly')d.setDate(d.getDate()-(d.getDay()+6)%7);if(p=='monthly')d.setDate(1);if(p=='season')d.setMonth(d.getMonth()<6?0:6,1);return key(d)}
+function reset(p){const d=new Date();if(p=='weekly')d.setDate(d.getDate()-(d.getDay()+6)%7+7);else if(p=='monthly')d.setMonth(d.getMonth()+1,1);else d.setMonth(d.getMonth()<6?6:12,1);return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+const now=()=>S.log[key()]||(S.log[key()]={d:{},s:0,f:0});
+const bonus=e=>Math.min(30,Math.floor(e.f/5)),penalty=e=>Math.min(30,Math.floor(Math.max(0,e.s-30)/5));
+const score=e=>e?Object.values(e.d||{}).reduce((a,b)=>a+b,0)+bonus(e)-penalty(e):0;
+const days=()=>Object.fromEntries(Object.entries(S.log).map(([k,e])=>[k,score(e)]));
+const sum=(m,p)=>Object.entries(m).reduce((a,[k,v])=>k>=start(p)&&k<=key()?a+Math.max(-30,Math.min(150,Number(v)||0)):a,0);
+const doneOn=i=>Object.keys(S.log).find(k=>k>=start(i.per)&&S.log[k].d&&i.id in S.log[k].d);
+const seg=(a,cur,o)=>'<div class="seg">'+o.map(([k,l])=>`<button data-a="${a}" data-v="${k}" aria-pressed="${k==cur}">${l}</button>`).join('')+'</div>';
+
+const views={
+today(){const e=now(),day=S.items.filter(i=>i.per=='daily'),n=day.filter(doneOn).length;
+return `<div class="ring" style="--p:${day.length?n/day.length*100:0}%"><div><b>${score(e)}</b><small>points today</small><small>${n} of ${day.length} done</small></div></div>`
++seg('per',per,[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']])
++(S.items.filter(i=>i.per==per).map(i=>{const on=doneOn(i);return `<button class="row ${on?'on':''}" data-a="tick" data-v="${esc(i.id)}" role="checkbox" aria-checked="${!!on}"><span class="tick">${on?'✓':''}</span><span class="grow">${esc(i.t)}<small>${esc(i.c)}</small></span><b>+${i.p}</b></button>`}).join('')||'<p>Nothing here yet. Add items in Routine.</p>')
++`<h2>Social media today</h2><div class="box"><div class="row"><button data-a="soc" data-v="-15">−15</button><b class="grow" style="text-align:center">${e.s} min</b><button data-a="soc" data-v="15">+15</button></div><small>Copy this from Settings, Screen Time. 30 minutes are free, then you lose 1 point per 5 minutes. Now: −${penalty(e)}</small></div>
+<h2>Focus time</h2><div class="box"><button class="row" data-a="focus" aria-pressed="${!!S.fs}">${S.fs?'Stop focus ('+Math.floor((Date.now()-S.fs)/60000)+' min)':'Start focus'}</button><small>${e.f} minutes today, +${bonus(e)} points. Turn on your iPhone Focus too.</small></div>`},
+progress(){const m=days(),l=[...Array(14)].map((_,x)=>{const d=new Date();d.setDate(d.getDate()-13+x);return m[key(d)]||0}),max=Math.max(1,...l.map(Math.abs));
+let streak=0,d=new Date();if(!(m[key(d)]>0))d.setDate(d.getDate()-1);while(m[key(d)]>0){streak++;d.setDate(d.getDate()-1)}
+const cat={};Object.entries(S.log).filter(([k])=>k>=start('weekly')).forEach(([,e])=>Object.entries(e.d||{}).forEach(([id,p])=>{const c=(S.items.find(i=>i.id==id)||{c:'Other'}).c;cat[c]=(cat[c]||0)+p}));
+const line=(a,b)=>`<div class="row box"><span class="grow">${a}</span><b>${b}</b></div>`;
+return `<h1>Your progress</h1><div class="box"><div class="bars">${l.map(v=>`<i class="${v<0?'neg':''}" style="height:${Math.abs(v)/max*100}%" title="${v}"></i>`).join('')}</div><small>Last 14 days, today on the right. Best: ${Math.max(...l)}</small></div><h2>Totals</h2>`
++line('Streak',streak+' days')+line('This week',sum(m,'weekly'))+line('This month',sum(m,'monthly'))+line('This season',sum(m,'season'))+'<h2>This week by area</h2>'+(Object.entries(cat).map(([c,p])=>line(esc(c),p)).join('')||'<p>Tick an item to see it here.</p>')},
+ranks(){const list=rows.map(r=>({...r,pts:sum(r.days||{},rank)})).sort((a,b)=>b.pts-a.pts);
+return '<h1>Rankings</h1>'+seg('rank',rank,[['weekly','Week'],['monthly','Month'],['season','Season']])+`<small>Resets on ${reset(rank)}</small><br>`
++(!canSync?'<p>Online rankings aren’t available here. Sign in to Claude and reopen the app.</p>':(S.name?'':'<div class="row"><input id="nm" class="grow" maxlength="20" placeholder="Your display name"><button data-a="join">Join</button></div><small>Joining shows your name and daily points to others.</small><br>')
++(list.map((r,x)=>`<div class="row box"><b>${x+1}</b><span class="grow">${esc(r.name)}${r.u==uid?' (you)':''}</span><b>${r.pts}</b></div>`).join('')||'<p>No players yet. Join to take first place.</p>'))},
+edit(){return '<h1>Your routine</h1>'+S.items.map(i=>`<div class="row box"><span class="grow">${esc(i.t)}<small>${esc(i.c)}, ${i.per}, ${i.p} points</small></span><button data-a="del" data-v="${esc(i.id)}">${del==i.id?'Confirm':'Delete'}</button></div>`).join('')
++`<h2>Add an item</h2><input id="t" class="row" placeholder="What will you do?" maxlength="60"><div class="row"><select id="c" class="grow" aria-label="Area"><option>Diet<option>Gym<option>Study<option>Other</select><select id="r" class="grow" aria-label="How often"><option value="daily">Daily<option value="weekly">Weekly<option value="monthly">Monthly</select></div><div class="row"><input id="p" type="number" value="5" min="1" max="50" class="grow" aria-label="Points"><button data-a="add">Add item</button></div>`}
+};
+function render(){v.innerHTML=(msg?`<p role="status">${msg}</p>`:'')+(ready?views[tab]():'<p>Loading your routine…</p>');
+n.innerHTML=[['today','Today'],['progress','Progress'],['ranks','Ranks'],['edit','Routine']].map(([k,l])=>`<button data-a="tab" data-v="${k}" aria-pressed="${k==tab}">${l}</button>`).join('')}
+function save(){try{localStorage.setItem('rl',JSON.stringify(S))}catch(e){}render();clearTimeout(T);T=setTimeout(sync,700)}
+function sync(){if(!canSync)return;chain=chain.then(async()=>{await db.doc('data/users/'+uid+'/app').set(S);if(S.name)await db.doc('board/'+uid).set({u:uid,name:S.name,days:days()});msg=''}).catch(()=>{msg='Couldn’t save online. Your data is still on this device.';render()})}
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b||!ready)return;const{a,v:x}=b.dataset,g=id=>document.getElementById(id);
+if(a=='tab'){tab=x;del='';return render()}if(a=='per'){per=x;return render()}if(a=='rank'){rank=x;return render()}
+if(a=='tick'){const i=S.items.find(i=>i.id==x),k=doneOn(i);if(k)delete S.log[k].d[x];else{const e=now();(e.d||(e.d={}))[x]=i.p}}
+if(a=='soc')now().s=Math.max(0,now().s+ +x);
+if(a=='focus'){if(S.fs){now().f+=Math.min(180,Math.round((Date.now()-S.fs)/60000));S.fs=0}else S.fs=Date.now()}
+if(a=='join'){const s=g('nm').value.trim();if(!s)return;S.name=s}
+if(a=='del'){if(del!=x){del=x;return render()}S.items=S.items.filter(i=>i.id!=x)}
+if(a=='add'){const t=g('t').value.trim();if(!t)return g('t').focus();S.items.push({id:'x'+Date.now(),t,c:g('c').value,per:g('r').value,p:Math.min(50,Math.max(1,Math.round(+g('p').value)||5))})}
+save()});
+setInterval(()=>{if(S.fs&&tab=='today')render()},30000);
+async function load(){const done=()=>{if(!ready){ready=true;render()}};const t=setTimeout(done,8000);
+try{if(!window.claude)return;db=await claude.use('db');const user=await claude.use('user');if(!db||!user)return;uid=await user.id();if(!uid)return;
+const snap=await db.doc('data/users/'+uid+'/app').get();
+if(!ready){if(snap.exists){const r=JSON.parse(JSON.stringify(snap.data()));r.log={...S.log,...r.log};S=r}canSync=true}
+db.collection('board').onSnapshot(q=>{rows=q.docs.map(d=>d.data());if(tab=='ranks'&&document.activeElement.tagName!='INPUT')render()},()=>{})}
+catch(e){}finally{clearTimeout(t);done()}}
+render();load();
+</script></body></html>
